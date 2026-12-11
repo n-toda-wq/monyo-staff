@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MONYO バイト管理</title>
+<style>
+  :root {
+    --bg: #FFF8F2; --card: #FFFFFF; --ink: #2B2420; --sub: #7A6E66; --line: #EFE4DA;
+    --accent: #F26B3A; --accent-weak: #FFE8D6; --ok: #2E9E6A; --ok-weak: #E1F4EA;
+    --warn: #C9821B; --warn-weak: #FFF1D6; --ng: #C2413B; --ng-weak: #FBE3E1; --gray-weak: #F1EEEB;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif; font-size: 16px; }
+  header { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 12px 16px 0; }
+  .brand { font-weight: 800; letter-spacing: .04em; font-size: 15px; color: var(--accent); }
+  .hello { font-size: 13px; color: var(--sub); margin-top: 2px; }
+  nav { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 10px;
+    background: var(--gray-weak); padding: 4px; border-radius: 12px; }
+  nav button { border: 0; background: transparent; padding: 9px 2px; border-radius: 9px; font-size: 13px;
+    font-weight: 600; color: var(--sub); }
+  nav button.on { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  main { padding: 14px 16px 96px; max-width: 560px; margin: 0 auto; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin-bottom: 12px; }
+  h2 { font-size: 17px; margin: 0 0 10px; }
+  h3 { font-size: 14px; margin: 18px 0 8px; color: var(--sub); }
+  .muted { color: var(--sub); font-size: 13px; line-height: 1.6; }
+  label.f { display: block; font-size: 13px; font-weight: 600; margin: 12px 0 5px; }
+  label.f .req { color: var(--accent); margin-left: 4px; font-weight: 700; }
+  input[type=text], input[type=tel], input[type=email], input[type=number], select {
+    width: 100%; padding: 11px 12px; font-size: 16px; border: 1px solid var(--line); border-radius: 10px;
+    background: #fff; color: var(--ink); }
+  input:focus, select:focus { outline: 2px solid var(--accent-weak); border-color: var(--accent); }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .row > * { flex: 1; }
+  .btn { display: block; width: 100%; border: 0; border-radius: 12px; padding: 14px; font-size: 16px; font-weight: 700;
+    background: var(--accent); color: #fff; }
+  .btn:disabled { opacity: .5; }
+  .btn.sub { background: var(--gray-weak); color: var(--ink); }
+  .btn.small { display: inline-block; width: auto; padding: 8px 14px; font-size: 14px; }
+  .btn.out { background: var(--ink); }
+  .fixedbar { position: fixed; left: 0; right: 0; bottom: 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+    background: rgba(255,248,242,.96); border-top: 1px solid var(--line); z-index: 6; }
+  .fixedbar .inner { max-width: 560px; margin: 0 auto; }
+  .chip { display: inline-block; font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; }
+  .chip.wish { background: var(--warn-weak); color: var(--warn); }
+  .chip.fixed { background: var(--ok-weak); color: var(--ok); }
+  .chip.rejected { background: var(--gray-weak); color: var(--sub); }
+  .clock { text-align: center; padding: 10px 0 4px; }
+  .clock .t { font-size: 52px; font-weight: 800; letter-spacing: .02em; font-variant-numeric: tabular-nums; }
+  .clock .d { color: var(--sub); }
+  .status { text-align: center; margin: 10px 0 16px; font-weight: 700; }
+  .status.on { color: var(--ok); }
+  .bigbtn { height: 64px; font-size: 20px; }
+  .list .item { display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .list .item:last-child { border-bottom: 0; }
+  .item .when { font-weight: 700; }
+  .item .time { color: var(--sub); font-size: 14px; margin-top: 2px; }
+  .day { border-bottom: 1px solid var(--line); padding: 10px 0; }
+  .day:last-child { border-bottom: 0; }
+  .day .top { display: flex; align-items: center; gap: 10px; }
+  .day .top input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--accent); }
+  .day .name { font-weight: 700; flex: 1; }
+  .day .name.sat { color: #2F6DB5; } .day .name.sun { color: var(--ng); }
+  .day .times { margin: 8px 0 0 32px; display: none; }
+  .day.on .times { display: block; }
+  .day .times .row select { padding: 8px; font-size: 15px; }
+  .day .times input { padding: 8px 10px; font-size: 14px; margin-top: 6px; }
+  .day.locked { opacity: .75; }
+  .cand { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-top: 6px; display: flex; gap: 10px; align-items: flex-start; }
+  .cand input { margin-top: 3px; accent-color: var(--accent); }
+  .cand .l { font-size: 12px; color: var(--sub); margin-top: 2px; }
+  .fare { background: var(--accent-weak); border-radius: 10px; padding: 10px 12px; margin-top: 10px; font-size: 14px; }
+  .toast { position: fixed; left: 50%; top: 18px; transform: translateX(-50%); background: var(--ink); color: #fff;
+    padding: 10px 16px; border-radius: 10px; font-size: 14px; z-index: 20; white-space: pre-line; max-width: 90%; display: none; }
+  .toast.err { background: var(--ng); }
+  .loading { text-align: center; color: var(--sub); padding: 60px 0; }
+  .note { background: var(--warn-weak); color: #6B4A10; border-radius: 10px; padding: 10px 12px; font-size: 13px; margin-bottom: 12px; }
+  .bulk { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--sub); }
+  .bulk select { padding: 7px; font-size: 14px; width: auto; flex: 1; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">MONYO バイト管理</div>
+  <div class="hello" id="hello">読み込み中…</div>
+  <nav id="nav">
+    <button data-tab="clock">出退勤</button>
+    <button data-tab="wish">シフト希望</button>
+    <button data-tab="mine">自分のシフト</button>
+    <button data-tab="profile">登録情報</button>
+  </nav>
+</header>
+<main id="main"><div class="loading">読み込み中…</div></main>
+<div class="fixedbar" id="bar" style="display:none"><div class="inner" id="barInner"></div></div>
+<div class="toast" id="toast"></div>
+
+<script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<script>
+// ====== ここを書き換えてください ======
+const LIFF_ID = 'ここにLIFF_ID';
+const API_URL = 'https://script.google.com/macros/s/AKfycbxaBV9l3YsvNIip_EIZJh6cdLRUm7jeGYywADljVJ0nfY1jgkE9Vl0-9yuq1fqGQqWeAA/exec';
+// =====================================
+
+const state = { tab: 'clock', me: null, shifts: [], timer: null };
+const WEEK = ['日', '月', '火', '水', '木', '金', '土'];
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function toast(msg, isErr) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.className = 'toast' + (isErr ? ' err' : '');
+  t.style.display = 'block';
+  clearTimeout(t._h);
+  t._h = setTimeout(() => { t.style.display = 'none'; }, isErr ? 4500 : 2500);
+}
+
+async function api(action, params) {
+  const res = await fetch(API_URL, {
+    method: 'POST',
+    // Content-Type を付けない（text/plain）ことで、Apps Script への CORS プリフライトを避ける
+    body: JSON.stringify({ idToken: liff.getIDToken(), action, params: params || {} }),
+  });
+  const data = await res.json();
+  if (!data.ok) {
+    if (/有効期限/.test(data.error || '')) { liff.logout(); liff.login({ redirectUri: location.href }); }
+    throw new Error(data.error || 'エラーが発生しました');
+  }
+  return data;
+}
+
+function pad(n) { return String(n).padStart(2, '0'); }
+function ymd(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+function jp(ymdStr) {
+  const [y, m, d] = ymdStr.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  return m + '/' + d + '（' + WEEK[dt.getDay()] + '）';
+}
+function timeOptions(sel) {
+  let h = '';
+  for (let x = 6 * 60; x <= 23 * 60 + 30; x += 30) {
+    const v = pad(Math.floor(x / 60)) + ':' + pad(x % 60);
+    h += '<option' + (v === sel ? ' selected' : '') + '>' + v + '</option>';
+  }
+  return h;
+}
+function setBar(html) {
+  if (!html) { $('bar').style.display = 'none'; return; }
+  $('barInner').innerHTML = html;
+  $('bar').style.display = 'block';
+}
+function busy(btn, on, label) {
+  if (!btn) return;
+  if (on) { btn._t = btn.textContent; btn.textContent = label || '送信中…'; btn.disabled = true; }
+  else { btn.textContent = btn._t || btn.textContent; btn.disabled = false; }
+}
+
+// ====== タブ ======
+function go(tab) {
+  if (!state.me.staff && tab !== 'profile') {
+    toast('はじめに登録情報を入力してください');
+    tab = 'profile';
+  }
+  state.tab = tab;
+  document.querySelectorAll('#nav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
+  clearInterval(state.timer);
+  setBar('');
+  window.scrollTo(0, 0);
+  ({ clock: renderClock, wish: renderWish, mine: renderMine, profile: renderProfile })[tab]();
+}
+
+// ====== 出退勤 ======
+function renderClock() {
+  const t = state.me.today;
+  const recs = t.records.map((r) => '<div class="item"><div>出勤 ' + esc(r.in) + '</div><div>' + (r.out ? '退勤 ' + esc(r.out) : '<span class="chip fixed">勤務中</span>') + '</div></div>').join('');
+  $('main').innerHTML =
+    '<div class="card"><div class="clock"><div class="t" id="now">--:--</div><div class="d" id="today"></div></div>' +
+    '<div class="status ' + (t.working ? 'on' : '') + '">' + (t.working ? '勤務中（' + esc(t.openSince.slice(11)) + '〜）' : '未出勤') + '</div>' +
+    '<div class="muted" style="text-align:center">今日の確定シフト：' + (t.fixedShift ? esc(t.fixedShift) : 'なし') + '</div></div>' +
+    (recs ? '<div class="card"><h2>今日の記録</h2><div class="list">' + recs + '</div></div>' : '') +
+    (state.me.settings.geoCheck ? '<div class="muted">出勤時に位置情報の確認をお願いしています。許可のダイアログが出たら「許可」を押してください。</div>' : '');
+  const tick = () => {
+    const d = new Date();
+    if (!$('now')) return;
+    $('now').textContent = pad(d.getHours()) + ':' + pad(d.getMinutes());
+    $('today').textContent = (d.getMonth() + 1) + '月' + d.getDate() + '日（' + WEEK[d.getDay()] + '）';
+  };
+  tick();
+  state.timer = setInterval(tick, 5000);
+  setBar(t.working
+    ? '<button class="btn out bigbtn" id="act">退勤する</button>'
+    : '<button class="btn bigbtn" id="act">出勤する</button>');
+  $('act').onclick = t.working ? clockOut : clockIn;
+}
+
+function getPosition() {
+  return new Promise((resolve) => {
+    if (!navigator.geolocation) return resolve(null);
+    navigator.geolocation.getCurrentPosition(
+      (p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude }),
+      () => resolve(null),
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 });
+  });
+}
+
+async function clockIn() {
+  const btn = $('act');
+  busy(btn, true, '記録中…');
+  try {
+    const pos = state.me.settings.geoCheck ? await getPosition() : null;
+    const r = await api('clockIn', pos || {});
+    state.me.today = r.today;
+    toast('出勤を記録しました（' + r.time + '）' + (r.geo === '要確認' ? '\n※勤務地から離れた場所での記録です' : ''));
+    renderClock();
+  } catch (e) { toast(e.message, true); busy(btn, false); }
+}
+
+async function clockOut() {
+  if (!confirm('退勤を記録します。よろしいですか？')) return;
+  const btn = $('act');
+  busy(btn, true, '記録中…');
+  try {
+    const r = await api('clockOut');
+    state.me.today = r.today;
+    toast('退勤を記録しました（' + r.time + '・' + r.hours + '時間）');
+    renderClock();
+  } catch (e) { toast(e.message, true); busy(btn, false); }
+}
+
+// ====== シフト希望 ======
+async function loadShifts() {
+  const r = await api('getShifts');
+  state.shifts = r.shifts;
+}
+
+async function renderWish() {
+  $('main').innerHTML = '<div class="loading">読み込み中…</div>';
+  try { await loadShifts(); } catch (e) { toast(e.message, true); return; }
+  const byDate = {};
+  state.shifts.forEach((s) => { byDate[s.date] = s; });
+  const days = state.me.settings.wishDays || 28;
+  let html = '<div class="card"><h2>シフト希望を出す</h2>' +
+    '<div class="muted">入れる日にチェックを付けて、時間を選んでください。確定したシフトはLINEでお知らせします。</div>' +
+    '<h3>チェックした日の時間（初期値）</h3><div class="bulk"><select id="bs">' + timeOptions('10:00') + '</select>〜<select id="be">' + timeOptions('18:00') + '</select></div></div>' +
+    '<div class="card" id="days">';
+  const base = new Date();
+  for (let i = 1; i <= days; i++) {
+    const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + i);
+    const key = ymd(d);
+    const ex = byDate[key];
+    const locked = ex && ex.status !== '希望';
+    const on = !!ex;
+    const cls = d.getDay() === 6 ? 'sat' : d.getDay() === 0 ? 'sun' : '';
+    html += '<div class="day' + (on && !locked ? ' on' : '') + (locked ? ' locked' : '') + '" data-date="' + key + '" data-was="' + (ex && ex.status === '希望' ? '1' : '') + '">' +
+      '<div class="top"><input type="checkbox"' + (on ? ' checked' : '') + (locked ? ' disabled' : '') + '>' +
+      '<div class="name ' + cls + '">' + jp(key) + '</div>' +
+      (ex ? '<span class="chip ' + (ex.status === '確定' ? 'fixed' : ex.status === '見送り' ? 'rejected' : 'wish') + '">' + esc(ex.status === '希望' ? '提出済み' : ex.status) + '</span>' : '') +
+      '</div>' +
+      (locked ? '<div class="muted" style="margin:4px 0 0 32px">' + esc((ex.fixedStart || ex.start) + '〜' + (ex.fixedEnd || ex.end)) + '（変更は担当者へ）</div>' :
+        '<div class="times"><div class="row"><select class="s">' + timeOptions(ex ? ex.start : '10:00') + '</select>' +
+        '<span style="flex:0">〜</span><select class="e">' + timeOptions(ex ? ex.end : '18:00') + '</select></div>' +
+        '<input type="text" class="m" maxlength="100" placeholder="メモ（任意）例：15時以降なら可" value="' + esc(ex ? ex.memo : '') + '"></div>') +
+      '</div>';
+  }
+  html += '</div>';
+  $('main').innerHTML = html;
+  document.querySelectorAll('#days .day:not(.locked) input[type=checkbox]').forEach((cb) => {
+    cb.onchange = () => {
+      const day = cb.closest('.day');
+      day.classList.toggle('on', cb.checked);
+      if (cb.checked && !day.dataset.was) {
+        day.querySelector('.s').value = $('bs').value;
+        day.querySelector('.e').value = $('be').value;
+      }
+    };
+  });
+  setBar('<button class="btn" id="send">この内容で提出する</button>');
+  $('send').onclick = submitWishes;
+}
+
+async function submitWishes() {
+  const wishes = [], removeDates = [];
+  let bad = '';
+  document.querySelectorAll('#days .day:not(.locked)').forEach((day) => {
+    const on = day.querySelector('input[type=checkbox]').checked;
+    if (on) {
+      const w = { date: day.dataset.date, start: day.querySelector('.s').value, end: day.querySelector('.e').value, memo: day.querySelector('.m').value };
+      if (w.end <= w.start) bad = jp(w.date);
+      wishes.push(w);
+    } else if (day.dataset.was) {
+      removeDates.push(day.dataset.date);
+    }
+  });
+  if (bad) { toast(bad + 'の終了時刻を開始より後にしてください', true); return; }
+  if (!wishes.length && !removeDates.length) { toast('入れる日にチェックを付けてください', true); return; }
+  const btn = $('send');
+  busy(btn, true);
+  try {
+    const r = await api('submitWishes', { wishes, removeDates });
+    state.shifts = r.shifts;
+    const parts = [];
+    if (r.added) parts.push(r.added + '日を追加');
+    if (r.updated) parts.push(r.updated + '日を変更');
+    if (r.removed) parts.push(r.removed + '日を取消');
+    toast(parts.length ? '提出しました（' + parts.join('・') + '）' : '変更はありませんでした');
+    if (r.locked && r.locked.length) toast(r.locked.join('、') + 'は確定済みのため変更できませんでした', true);
+    go('mine');
+  } catch (e) { toast(e.message, true); busy(btn, false); }
+}
+
+// ====== 自分のシフト ======
+async function renderMine() {
+  $('main').innerHTML = '<div class="loading">読み込み中…</div>';
+  try { await loadShifts(); } catch (e) { toast(e.message, true); return; }
+  const today = ymd(new Date());
+  const up = state.shifts.filter((s) => s.date >= today);
+  const past = state.shifts.filter((s) => s.date < today);
+  const item = (s) => {
+    const chip = s.status === '確定' ? 'fixed' : s.status === '見送り' ? 'rejected' : 'wish';
+    const label = s.status === '希望' ? '確認中' : s.status;
+    const time = s.status === '確定' ? (s.fixedStart || s.start) + '〜' + (s.fixedEnd || s.end) : s.start + '〜' + s.end + '（希望）';
+    return '<div class="item"><div><div class="when">' + jp(s.date) + '</div><div class="time">' + esc(time) + (s.memo ? '・' + esc(s.memo) : '') + '</div></div>' +
+      '<div style="text-align:right"><span class="chip ' + chip + '">' + esc(label) + '</span>' +
+      (s.status === '希望' && s.date > today ? '<div style="margin-top:6px"><button class="btn sub small" data-cancel="' + esc(s.id) + '">取消</button></div>' : '') +
+      '</div></div>';
+  };
+  $('main').innerHTML =
+    '<div class="card"><h2>これからのシフト</h2>' +
+    (up.length ? '<div class="list">' + up.map(item).join('') + '</div>' : '<div class="muted">まだありません。「シフト希望」から提出してください。</div>') +
+    '</div>' +
+    (past.length ? '<div class="card"><h2>過去7日</h2><div class="list">' + past.map(item).join('') + '</div></div>' : '');
+  document.querySelectorAll('[data-cancel]').forEach((b) => {
+    b.onclick = async () => {
+      if (!confirm('この希望を取り消しますか？')) return;
+      busy(b, true, '…');
+      try { const r = await api('cancelWish', { id: b.dataset.cancel }); state.shifts = r.shifts; toast('取り消しました'); renderMine(); }
+      catch (e) { toast(e.message, true); busy(b, false); }
+    };
+  });
+  setBar('<button class="btn" id="toWish">シフト希望を出す</button>');
+  $('toWish').onclick = () => go('wish');
+}
+
+// ====== 登録情報 ======
+function renderProfile() {
+  const s = state.me.staff || {};
+  const set = state.me.settings;
+  const v = (k) => esc(s[k] || '');
+  const first = !state.me.staff;
+  $('main').innerHTML =
+    (first ? '<div class="note">はじめに、氏名と最寄駅を登録してください。登録後にシフト希望や出退勤が使えます。</div>' : '') +
+    '<div class="card"><h2>基本情報</h2>' +
+    '<label class="f">氏名<span class="req">必須</span></label><input type="text" id="name" value="' + v('氏名') + '" placeholder="例：山田 花子">' +
+    '<label class="f">フリガナ<span class="req">必須</span></label><input type="text" id="kana" value="' + v('フリガナ') + '" placeholder="例：ヤマダ ハナコ">' +
+    '<label class="f">電話番号<span class="req">必須</span></label><input type="tel" id="tel" value="' + v('電話番号') + '" placeholder="09012345678">' +
+    '<label class="f">メールアドレス</label><input type="email" id="email" value="' + v('メール') + '"></div>' +
+
+    '<div class="card"><h2>最寄駅</h2><div class="muted">勤務地（' + esc(set.workStation) + '駅）までの交通費の計算に使います。</div>' +
+    '<label class="f">駅名<span class="req">必須</span></label>' +
+    '<div class="row"><input type="text" id="stq" value="' + v('最寄駅') + '" placeholder="例：中目黒"><button class="btn sub small" id="stbtn" style="flex:0 0 auto">検索</button></div>' +
+    '<div id="cands"></div>' +
+    '<input type="hidden" id="station" value="' + v('最寄駅') + '"><input type="hidden" id="pref" value="' + v('最寄駅の都道府県') + '"><input type="hidden" id="lines" value="' + v('最寄駅の路線') + '">' +
+    '<div id="picked" class="muted" style="margin-top:8px">' + (s['最寄駅'] ? '登録中：' + v('最寄駅') + '駅（' + v('最寄駅の都道府県') + '）' + v('最寄駅の路線') : '') + '</div>' +
+    '<div id="fareBox"></div></div>' +
+
+    '<div class="card"><h2>給与の振込先</h2><div class="muted">あとから入力・変更もできます。</div>' +
+    '<label class="f">銀行名</label><input type="text" id="bank" value="' + v('銀行名') + '" placeholder="例：三井住友銀行">' +
+    '<label class="f">支店名</label><input type="text" id="branch" value="' + v('支店名') + '" placeholder="例：渋谷支店">' +
+    '<label class="f">口座種別</label><select id="atype"><option value="">選択してください</option>' +
+    ['普通', '当座', '貯蓄'].map((x) => '<option' + (s['口座種別'] === x ? ' selected' : '') + '>' + x + '</option>').join('') + '</select>' +
+    '<label class="f">口座番号</label><input type="tel" id="ano" value="' + v('口座番号') + '" placeholder="7桁" maxlength="8">' +
+    '<label class="f">口座名義（カナ）</label><input type="text" id="aname" value="' + v('口座名義（カナ）') + '" placeholder="例：ヤマダ ハナコ"></div>';
+
+  renderFare(s['最寄駅'] ? { manual: true, oneway: s['片道運賃'], teiki1: s['定期代（1か月）'], source: s['運賃の取得方法'] } : null);
+  $('stbtn').onclick = searchStation;
+  $('stq').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); searchStation(); } };
+  setBar('<button class="btn" id="save">' + (first ? '登録する' : '保存する') + '</button>');
+  $('save').onclick = saveProfile;
+}
+
+function renderFare(f) {
+  const box = $('fareBox');
+  if (!f) { box.innerHTML = ''; return; }
+  if (f.auto) {
+    box.innerHTML = '<div class="fare">片道 <b>' + f.oneway + '円</b>' + (f.teiki1 ? '・定期代（1か月） <b>' + f.teiki1 + '円</b>' : '') + '<br><span class="muted">駅すぱあとで自動計算しました</span></div>';
+    box.dataset.auto = '1';
+    return;
+  }
+  box.dataset.auto = '';
+  box.innerHTML =
+    '<div class="muted" style="margin-top:12px">最寄駅から' + esc(state.me.settings.workStation) + '駅までの運賃を入力してください（<a href="https://roote.ekispert.net/" target="_blank">駅すぱあと for web</a> などで調べられます）。</div>' +
+    '<div class="row"><div><label class="f">片道運賃（円）</label><input type="number" id="fare1" inputmode="numeric" value="' + esc(f.oneway || '') + '"></div>' +
+    '<div><label class="f">定期代1か月（円）</label><input type="number" id="teiki" inputmode="numeric" value="' + esc(f.teiki1 || '') + '"></div></div>' +
+    (f.source ? '<div class="muted" style="margin-top:6px">現在の登録：' + esc(f.source) + '</div>' : '');
+}
+
+async function searchStation() {
+  const q = $('stq').value.trim();
+  if (!q) { toast('駅名を入力してください', true); return; }
+  const btn = $('stbtn');
+  busy(btn, true, '…');
+  try {
+    const r = await api('searchStation', { name: q });
+    busy(btn, false);
+    if (!r.stations.length) { $('cands').innerHTML = '<div class="muted" style="margin-top:8px">見つかりませんでした。駅名だけを入力してください（例：「中目黒」）。</div>'; return; }
+    $('cands').innerHTML = r.stations.map((s, i) =>
+      '<label class="cand"><input type="radio" name="st" value="' + i + '"><div><div><b>' + esc(s.name) + '駅</b>（' + esc(s.prefecture) + '）</div><div class="l">' + esc(s.lines.join('・')) + '</div></div></label>').join('');
+    document.querySelectorAll('input[name=st]').forEach((rb) => {
+      rb.onchange = () => pickStation(r.stations[Number(rb.value)]);
+    });
+    if (r.stations.length === 1) { document.querySelector('input[name=st]').checked = true; pickStation(r.stations[0]); }
+  } catch (e) { toast(e.message, true); busy(btn, false); }
+}
+
+async function pickStation(s) {
+  $('station').value = s.name;
+  $('pref').value = s.prefecture;
+  $('lines').value = s.lines.join('・');
+  $('picked').textContent = '選択中：' + s.name + '駅（' + s.prefecture + '）';
+  if (state.me.settings.fareApi) {
+    $('fareBox').innerHTML = '<div class="muted" style="margin-top:10px">運賃を計算中…</div>';
+    try {
+      const r = await api('lookupFare', { station: s.name });
+      if (r.fare) { renderFare({ auto: true, oneway: r.fare.oneway, teiki1: r.fare.teiki1 }); return; }
+    } catch (e) { /* 失敗時は手入力にする */ }
+  }
+  renderFare({ manual: true });
+}
+
+async function saveProfile() {
+  const val = (id) => ($(id) ? $(id).value.trim() : '');
+  if ($('stq').value.trim() && $('stq').value.trim().replace(/駅$/, '') !== val('station')) {
+    toast('駅名を入力したら「検索」を押して、候補から選んでください', true); return;
+  }
+  const p = {
+    name: val('name'), kana: val('kana'), tel: val('tel').replace(/[^\d]/g, ''), email: val('email'),
+    station: val('station'), prefecture: val('pref'), lines: val('lines'),
+    fareOneway: val('fare1'), teiki1: val('teiki'),
+    bank: val('bank'), branch: val('branch'), accountType: val('atype'), accountNo: val('ano').replace(/[^\d]/g, ''), accountName: val('aname'),
+  };
+  if (!p.name || !p.kana || !p.tel || !p.station) { toast('必須の項目を入力してください', true); return; }
+  if ($('fareBox').dataset.auto !== '1' && !p.fareOneway) { toast('片道運賃を入力してください', true); return; }
+  const btn = $('save');
+  busy(btn, true, '保存中…');
+  try {
+    const wasFirst = !state.me.staff;
+    const r = await api('saveProfile', p);
+    state.me.staff = r.staff;
+    $('hello').textContent = r.staff['氏名'] + 'さん';
+    toast(wasFirst ? '登録しました' : '保存しました');
+    if (wasFirst) go('wish'); else renderProfile();
+  } catch (e) { toast(e.message, true); busy(btn, false); }
+}
+
+// ====== 起動 ======
+(async function main() {
+  try {
+    await liff.init({ liffId: LIFF_ID });
+    if (!liff.isLoggedIn()) { liff.login({ redirectUri: location.href }); return; }
+    state.me = await api('getMe');
+    $('hello').textContent = state.me.staff ? state.me.staff['氏名'] + 'さん' : state.me.lineName + 'さん（未登録）';
+    document.querySelectorAll('#nav button').forEach((b) => { b.onclick = () => go(b.dataset.tab); });
+    const tab = new URLSearchParams(location.search).get('tab');
+    go(['clock', 'wish', 'mine', 'profile'].includes(tab) ? tab : 'clock');
+  } catch (e) {
+    $('main').innerHTML = '<div class="card"><h2>開けませんでした</h2><div class="muted">' + esc(e.message) + '<br>LINEアプリのメニューから開き直してください。</div></div>';
+  }
+})();
+</script>
+</body>
+</html>
