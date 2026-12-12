@@ -80,6 +80,14 @@
   .note { background: var(--warn-weak); color: #6B4A10; border-radius: 10px; padding: 10px 12px; font-size: 13px; margin-bottom: 12px; }
   .bulk { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--sub); }
   .bulk select { padding: 7px; font-size: 14px; width: auto; flex: 1; }
+  .job .jt { font-size: 17px; font-weight: 800; }
+  .job .jm { color: var(--sub); font-size: 13px; margin-top: 3px; }
+  .job .pay { display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; background: var(--accent-weak); border-radius: 12px; padding: 12px; margin-top: 12px; }
+  .job .pl { font-size: 12px; color: var(--sub); font-weight: 700; }
+  .job .pv { font-size: 26px; font-weight: 800; color: var(--accent); line-height: 1.2; font-variant-numeric: tabular-nums; }
+  .job .pb { font-size: 12px; color: var(--sub); text-align: right; line-height: 1.6; }
+  .job .jd { font-size: 14px; line-height: 1.6; margin-top: 10px; white-space: pre-wrap; }
+  .job .jf { font-size: 12px; color: var(--sub); margin-top: 8px; }
   a { color: var(--accent); }
 </style>
 </head>
@@ -88,9 +96,9 @@
   <div class="brand">MONYO バイト管理</div>
   <div class="hello" id="hello">読み込み中…</div>
   <nav id="nav">
-    <button data-tab="clock">出退勤</button>
-    <button data-tab="wish">シフト希望</button>
+    <button data-tab="jobs">募集案件</button>
     <button data-tab="mine">自分のシフト</button>
+    <button data-tab="clock">出退勤</button>
     <button data-tab="profile">登録情報</button>
   </nav>
 </header>
@@ -161,7 +169,7 @@ function busy(btn, on, label) {
 
 // ====== タブ ======
 function go(tab) {
-  if (!state.me.staff && tab !== 'profile') {
+  if (!state.me.staff && tab !== 'profile' && tab !== 'jobs') {
     toast('はじめに登録情報を入力してください');
     tab = 'profile';
   }
@@ -170,7 +178,7 @@ function go(tab) {
   clearInterval(state.timer);
   setBar('');
   window.scrollTo(0, 0);
-  ({ clock: renderClock, wish: renderWish, mine: renderMine, profile: renderProfile })[tab]();
+  ({ clock: renderClock, jobs: renderJobs, mine: renderMine, profile: renderProfile })[tab]();
 }
 
 // ====== 出退勤 ======
@@ -231,118 +239,96 @@ async function clockOut() {
   } catch (e) { toast(e.message, true); busy(btn, false); }
 }
 
-// ====== シフト希望 ======
-async function loadShifts() {
-  const r = await api('getShifts');
-  state.shifts = r.shifts;
-}
+// ====== 募集案件 ======
+function yen(n) { return Number(n || 0).toLocaleString('ja-JP') + '円'; }
+function hrs(h) { return (Math.round(h * 100) / 100) + '時間'; }
 
-async function renderWish() {
+async function renderJobs() {
   $('main').innerHTML = '<div class="loading">読み込み中…</div>';
-  try { await loadShifts(); } catch (e) { toast(e.message, true); return; }
-  const byDate = {};
-  state.shifts.forEach((s) => { byDate[s.date] = s; });
-  const days = state.me.settings.wishDays || 28;
-  let html = '<div class="card"><h2>シフト希望を出す</h2>' +
-    '<div class="muted">入れる日にチェックを付けて、時間を選んでください。確定したシフトはLINEでお知らせします。</div>' +
-    '<h3>チェックした日の時間（初期値）</h3><div class="bulk"><select id="bs">' + timeOptions('10:00') + '</select>〜<select id="be">' + timeOptions('18:00') + '</select></div></div>' +
-    '<div class="card" id="days">';
-  const base = new Date();
-  for (let i = 1; i <= days; i++) {
-    const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + i);
-    const key = ymd(d);
-    const ex = byDate[key];
-    const locked = ex && ex.status !== '希望';
-    const on = !!ex;
-    const cls = d.getDay() === 6 ? 'sat' : d.getDay() === 0 ? 'sun' : '';
-    html += '<div class="day' + (on && !locked ? ' on' : '') + (locked ? ' locked' : '') + '" data-date="' + key + '" data-was="' + (ex && ex.status === '希望' ? '1' : '') + '">' +
-      '<div class="top"><input type="checkbox"' + (on ? ' checked' : '') + (locked ? ' disabled' : '') + '>' +
-      '<div class="name ' + cls + '">' + jp(key) + '</div>' +
-      (ex ? '<span class="chip ' + (ex.status === '確定' ? 'fixed' : ex.status === '見送り' ? 'rejected' : 'wish') + '">' + esc(ex.status === '希望' ? '提出済み' : ex.status) + '</span>' : '') +
-      '</div>' +
-      (locked ? '<div class="muted" style="margin:4px 0 0 32px">' + esc((ex.fixedStart || ex.start) + '〜' + (ex.fixedEnd || ex.end)) + '（変更は担当者へ）</div>' :
-        '<div class="times"><div class="row"><select class="s">' + timeOptions(ex ? ex.start : '10:00') + '</select>' +
-        '<span style="flex:0">〜</span><select class="e">' + timeOptions(ex ? ex.end : '18:00') + '</select></div>' +
-        '<input type="text" class="m" maxlength="100" placeholder="メモ（任意）例：15時以降なら可" value="' + esc(ex ? ex.memo : '') + '"></div>') +
-      '</div>';
+  let jobs;
+  try { jobs = (await api('getJobs')).jobs; } catch (e) { toast(e.message, true); return; }
+  if (!jobs.length) {
+    $('main').innerHTML = '<div class="card"><h2>募集中の案件</h2><div class="muted">いま募集中の案件はありません。新しい案件が出たらLINEでお知らせします。</div></div>';
+    return;
   }
-  html += '</div>';
+  let html = '<div class="muted" style="margin:0 2px 10px">支給額は時給×実働時間＋交通費（往復）の見込みです。</div>';
+  let lastDate = '';
+  jobs.forEach((j) => {
+    if (j.date !== lastDate) { html += '<h3>' + jp(j.date) + '</h3>'; lastDate = j.date; }
+    let action = '';
+    if (j.my) {
+      const cls = j.my.status === '合格' ? 'fixed' : j.my.status === '不合格' ? 'rejected' : 'wish';
+      const label = j.my.status === '応募中' ? '応募済み（結果待ち）' : j.my.status;
+      action = '<div class="row" style="margin-top:12px"><span class="chip ' + cls + '" style="flex:0 0 auto">' + esc(label) + '</span>' +
+        (j.my.status === '応募中' ? '<button class="btn sub small" style="flex:0 0 auto;margin-left:auto" data-cancel="' + esc(j.my.id) + '">応募を取り消す</button>' : '') + '</div>';
+    } else if (!j.open) {
+      action = '<div class="muted" style="margin-top:12px">受付終了</div>';
+    } else if (j.remaining === 0) {
+      action = '<div class="muted" style="margin-top:12px">定員に達しました</div>';
+    } else {
+      action = '<button class="btn" style="margin-top:12px" data-apply="' + esc(j.id) + '">この案件に応募する</button>';
+    }
+    html += '<div class="card job">' +
+      '<div class="jt">' + esc(j.title) + '</div>' +
+      '<div class="jm">' + esc(j.start) + '〜' + esc(j.end) + (j.breakMin ? '（休憩' + j.breakMin + '分）' : '') + '・' + esc(j.place) + '</div>' +
+      '<div class="pay"><div><div class="pl">見込み支給額</div><div class="pv">' + yen(j.total) + '</div></div>' +
+      '<div class="pb">時給 ' + yen(j.wage) + ' × ' + hrs(j.hours) + ' = ' + yen(j.pay) +
+      '<br>交通費 ' + (j.fare ? yen(j.fareDay) + (state.me.staff ? '' : '（登録後に計算）') : 'なし') + '</div></div>' +
+      (j.detail ? '<div class="jd">' + esc(j.detail) + '</div>' : '') +
+      '<div class="jf">' + (j.remaining != null ? '残り ' + j.remaining + '枠' : '人数制限なし') +
+      (j.deadline ? '・応募締切 ' + jp(j.deadline) : '') + '</div>' +
+      action + '</div>';
+  });
   $('main').innerHTML = html;
-  document.querySelectorAll('#days .day:not(.locked) input[type=checkbox]').forEach((cb) => {
-    cb.onchange = () => {
-      const day = cb.closest('.day');
-      day.classList.toggle('on', cb.checked);
-      if (cb.checked && !day.dataset.was) {
-        day.querySelector('.s').value = $('bs').value;
-        day.querySelector('.e').value = $('be').value;
-      }
+  document.querySelectorAll('[data-apply]').forEach((b) => {
+    b.onclick = async () => {
+      const j = jobs.find((x) => x.id === b.dataset.apply);
+      if (!confirm(jp(j.date) + ' ' + j.start + '〜' + j.end + '\n' + j.title + '\nに応募します。よろしいですか？')) return;
+      busy(b, true, '応募中…');
+      try { await api('apply', { jobId: j.id }); toast('応募しました。結果はLINEでお知らせします'); renderJobs(); }
+      catch (e) { toast(e.message, true); busy(b, false); }
     };
   });
-  setBar('<button class="btn" id="send">この内容で提出する</button>');
-  $('send').onclick = submitWishes;
+  bindCancel(renderJobs);
 }
 
-async function submitWishes() {
-  const wishes = [], removeDates = [];
-  let bad = '';
-  document.querySelectorAll('#days .day:not(.locked)').forEach((day) => {
-    const on = day.querySelector('input[type=checkbox]').checked;
-    if (on) {
-      const w = { date: day.dataset.date, start: day.querySelector('.s').value, end: day.querySelector('.e').value, memo: day.querySelector('.m').value };
-      if (w.end <= w.start) bad = jp(w.date);
-      wishes.push(w);
-    } else if (day.dataset.was) {
-      removeDates.push(day.dataset.date);
-    }
+function bindCancel(after) {
+  document.querySelectorAll('[data-cancel]').forEach((b) => {
+    b.onclick = async () => {
+      if (!confirm('この応募を取り消しますか？')) return;
+      busy(b, true, '…');
+      try { await api('cancelApply', { id: b.dataset.cancel }); toast('取り消しました'); after(); }
+      catch (e) { toast(e.message, true); busy(b, false); }
+    };
   });
-  if (bad) { toast(bad + 'の終了時刻を開始より後にしてください', true); return; }
-  if (!wishes.length && !removeDates.length) { toast('入れる日にチェックを付けてください', true); return; }
-  const btn = $('send');
-  busy(btn, true);
-  try {
-    const r = await api('submitWishes', { wishes, removeDates });
-    state.shifts = r.shifts;
-    const parts = [];
-    if (r.added) parts.push(r.added + '日を追加');
-    if (r.updated) parts.push(r.updated + '日を変更');
-    if (r.removed) parts.push(r.removed + '日を取消');
-    toast(parts.length ? '提出しました（' + parts.join('・') + '）' : '変更はありませんでした');
-    if (r.locked && r.locked.length) toast(r.locked.join('、') + 'は確定済みのため変更できませんでした', true);
-    go('mine');
-  } catch (e) { toast(e.message, true); busy(btn, false); }
 }
 
 // ====== 自分のシフト ======
 async function renderMine() {
   $('main').innerHTML = '<div class="loading">読み込み中…</div>';
-  try { await loadShifts(); } catch (e) { toast(e.message, true); return; }
+  try { state.shifts = (await api('getShifts')).shifts; } catch (e) { toast(e.message, true); return; }
   const today = ymd(new Date());
   const up = state.shifts.filter((s) => s.date >= today);
   const past = state.shifts.filter((s) => s.date < today);
   const item = (s) => {
-    const chip = s.status === '確定' ? 'fixed' : s.status === '見送り' ? 'rejected' : 'wish';
-    const label = s.status === '希望' ? '確認中' : s.status;
-    const time = s.status === '確定' ? (s.fixedStart || s.start) + '〜' + (s.fixedEnd || s.end) : s.start + '〜' + s.end + '（希望）';
-    return '<div class="item"><div><div class="when">' + jp(s.date) + '</div><div class="time">' + esc(time) + (s.memo ? '・' + esc(s.memo) : '') + '</div></div>' +
+    const chip = s.status === '合格' ? 'fixed' : s.status === '不合格' ? 'rejected' : 'wish';
+    const label = s.status === '応募中' ? '結果待ち' : s.status === '合格' ? '確定' : s.status;
+    return '<div class="item"><div><div class="when">' + jp(s.date) + ' ' + esc(s.start) + '〜' + esc(s.end) + '</div>' +
+      '<div class="time">' + esc(s.title) + (s.total ? '・見込み ' + yen(s.total) : '') + '</div></div>' +
       '<div style="text-align:right"><span class="chip ' + chip + '">' + esc(label) + '</span>' +
-      (s.status === '希望' && s.date > today ? '<div style="margin-top:6px"><button class="btn sub small" data-cancel="' + esc(s.id) + '">取消</button></div>' : '') +
+      (s.status === '応募中' && s.date >= today ? '<div style="margin-top:6px"><button class="btn sub small" data-cancel="' + esc(s.id) + '">取消</button></div>' : '') +
       '</div></div>';
   };
+  const fixedTotal = up.filter((s) => s.status === '合格').reduce((a, s) => a + s.total, 0);
   $('main').innerHTML =
-    '<div class="card"><h2>これからのシフト</h2>' +
-    (up.length ? '<div class="list">' + up.map(item).join('') + '</div>' : '<div class="muted">まだありません。「シフト希望」から提出してください。</div>') +
+    '<div class="card"><h2>これからのシフト・応募</h2>' +
+    (fixedTotal ? '<div class="muted" style="margin-bottom:6px">確定分の見込み支給額 合計 <b>' + yen(fixedTotal) + '</b></div>' : '') +
+    (up.length ? '<div class="list">' + up.map(item).join('') + '</div>' : '<div class="muted">まだありません。「募集案件」から応募してください。</div>') +
     '</div>' +
     (past.length ? '<div class="card"><h2>過去7日</h2><div class="list">' + past.map(item).join('') + '</div></div>' : '');
-  document.querySelectorAll('[data-cancel]').forEach((b) => {
-    b.onclick = async () => {
-      if (!confirm('この希望を取り消しますか？')) return;
-      busy(b, true, '…');
-      try { const r = await api('cancelWish', { id: b.dataset.cancel }); state.shifts = r.shifts; toast('取り消しました'); renderMine(); }
-      catch (e) { toast(e.message, true); busy(b, false); }
-    };
-  });
-  setBar('<button class="btn" id="toWish">シフト希望を出す</button>');
-  $('toWish').onclick = () => go('wish');
+  bindCancel(renderMine);
+  setBar('<button class="btn" id="toJobs">募集中の案件を見る</button>');
+  $('toJobs').onclick = () => go('jobs');
 }
 
 // ====== 登録情報 ======
@@ -352,7 +338,7 @@ function renderProfile() {
   const v = (k) => esc(s[k] || '');
   const first = !state.me.staff;
   $('main').innerHTML =
-    (first ? '<div class="note">はじめに、氏名と最寄駅を登録してください。登録後にシフト希望や出退勤が使えます。</div>' : '') +
+    (first ? '<div class="note">はじめに、氏名と最寄駅を登録してください。登録すると案件に応募できます。</div>' : '') +
     '<div class="card"><h2>基本情報</h2>' +
     '<label class="f">氏名<span class="req">必須</span></label><input type="text" id="name" value="' + v('氏名') + '" placeholder="例：山田 花子">' +
     '<label class="f">フリガナ<span class="req">必須</span></label><input type="text" id="kana" value="' + v('フリガナ') + '" placeholder="例：ヤマダ ハナコ">' +
@@ -452,7 +438,7 @@ async function saveProfile() {
     state.me.staff = r.staff;
     $('hello').textContent = r.staff['氏名'] + 'さん';
     toast(wasFirst ? '登録しました' : '保存しました');
-    if (wasFirst) go('wish'); else renderProfile();
+    if (wasFirst) go('jobs'); else renderProfile();
   } catch (e) { toast(e.message, true); busy(btn, false); }
 }
 
@@ -464,8 +450,9 @@ async function saveProfile() {
     state.me = await api('getMe');
     $('hello').textContent = state.me.staff ? state.me.staff['氏名'] + 'さん' : state.me.lineName + 'さん（未登録）';
     document.querySelectorAll('#nav button').forEach((b) => { b.onclick = () => go(b.dataset.tab); });
-    const tab = new URLSearchParams(location.search).get('tab');
-    go(['clock', 'wish', 'mine', 'profile'].includes(tab) ? tab : 'clock');
+    let tab = new URLSearchParams(location.search).get('tab');
+    if (tab === 'wish') tab = 'jobs';
+    go(['clock', 'jobs', 'mine', 'profile'].includes(tab) ? tab : 'jobs');
   } catch (e) {
     $('main').innerHTML = '<div class="card"><h2>開けませんでした</h2><div class="muted">' + esc(e.message) + '<br>LINEアプリのメニューから開き直してください。</div></div>';
   }
