@@ -88,6 +88,9 @@
   .job .pb { font-size: 12px; color: var(--sub); text-align: right; line-height: 1.6; }
   .job .jd { font-size: 14px; line-height: 1.6; margin-top: 10px; white-space: pre-wrap; }
   .job .jf { font-size: 12px; color: var(--sub); margin-top: 8px; }
+  .photo { display: flex; align-items: center; gap: 14px; margin-top: 12px; }
+  .photo .pv { width: 96px; height: 96px; border-radius: 14px; background: var(--gray-weak); overflow: hidden; display: flex; align-items: center; justify-content: center; color: var(--sub); font-size: 12px; flex: 0 0 96px; }
+  .photo .pv img { width: 100%; height: 100%; object-fit: cover; }
   a { color: var(--accent); }
 </style>
 </head>
@@ -248,10 +251,11 @@ async function renderJobs() {
   let jobs;
   try { jobs = (await api('getJobs')).jobs; } catch (e) { toast(e.message, true); return; }
   if (!jobs.length) {
-    $('main').innerHTML = '<div class="card"><h2>募集中の案件</h2><div class="muted">いま募集中の案件はありません。新しい案件が出たらLINEでお知らせします。</div></div>';
+    $('main').innerHTML = bankBanner() + '<div class="card"><h2>募集中の案件</h2><div class="muted">いま募集中の案件はありません。新しい案件が出たらLINEでお知らせします。</div></div>';
+    bindBanner();
     return;
   }
-  let html = '<div class="muted" style="margin:0 2px 10px">支給額は時給×実働時間＋交通費（往復）の見込みです。</div>';
+  let html = bankBanner() + '<div class="muted" style="margin:0 2px 10px">支給額は時給×実働時間＋交通費（往復）の見込みです。</div>';
   let lastDate = '';
   jobs.forEach((j) => {
     if (j.date !== lastDate) { html += '<h3>' + jp(j.date) + '</h3>'; lastDate = j.date; }
@@ -290,7 +294,13 @@ async function renderJobs() {
     };
   });
   bindCancel(renderJobs);
+  bindBanner();
 }
+
+function bankBanner() {
+  return state.me.needBank ? '<div class="note" id="bankBanner" style="cursor:pointer">合格おめでとうございます。<b>給与の振込先</b>がまだ登録されていません。ここを押して登録してください。</div>' : '';
+}
+function bindBanner() { if ($('bankBanner')) $('bankBanner').onclick = () => go('profile'); }
 
 function bindCancel(after) {
   document.querySelectorAll('[data-cancel]').forEach((b) => {
@@ -320,13 +330,14 @@ async function renderMine() {
       '</div></div>';
   };
   const fixedTotal = up.filter((s) => s.status === '合格').reduce((a, s) => a + s.total, 0);
-  $('main').innerHTML =
+  $('main').innerHTML = bankBanner() +
     '<div class="card"><h2>これからのシフト・応募</h2>' +
     (fixedTotal ? '<div class="muted" style="margin-bottom:6px">確定分の見込み支給額 合計 <b>' + yen(fixedTotal) + '</b></div>' : '') +
     (up.length ? '<div class="list">' + up.map(item).join('') + '</div>' : '<div class="muted">まだありません。「募集案件」から応募してください。</div>') +
     '</div>' +
     (past.length ? '<div class="card"><h2>過去7日</h2><div class="list">' + past.map(item).join('') + '</div></div>' : '');
   bindCancel(renderMine);
+  bindBanner();
   setBar('<button class="btn" id="toJobs">募集中の案件を見る</button>');
   $('toJobs').onclick = () => go('jobs');
 }
@@ -338,12 +349,19 @@ function renderProfile() {
   const v = (k) => esc(s[k] || '');
   const first = !state.me.staff;
   $('main').innerHTML =
-    (first ? '<div class="note">はじめに、氏名と最寄駅を登録してください。登録すると案件に応募できます。</div>' : '') +
+    (first ? '<div class="note">はじめに、氏名・顔写真・最寄駅を登録してください。登録すると案件に応募できます。</div>' : '') +
+    (state.me.needBank ? '<div class="note">合格おめでとうございます。給与の振込先を下の欄から登録してください。</div>' : '') +
     '<div class="card"><h2>基本情報</h2>' +
     '<label class="f">氏名<span class="req">必須</span></label><input type="text" id="name" value="' + v('氏名') + '" placeholder="例：山田 花子">' +
     '<label class="f">フリガナ<span class="req">必須</span></label><input type="text" id="kana" value="' + v('フリガナ') + '" placeholder="例：ヤマダ ハナコ">' +
     '<label class="f">電話番号<span class="req">必須</span></label><input type="tel" id="tel" value="' + v('電話番号') + '" placeholder="09012345678">' +
     '<label class="f">メールアドレス</label><input type="email" id="email" value="' + v('メール') + '"></div>' +
+
+    '<div class="card"><h2>顔写真<span class="req" style="font-size:13px;margin-left:6px">必須</span></h2>' +
+    '<div class="muted">顔がはっきり分かる写真を登録してください（運営だけが見ます）。</div>' +
+    '<div class="photo"><div class="pv" id="pv">' + (s.hasPhoto ? '<span>登録済み</span>' : '<span>未登録</span>') + '</div>' +
+    '<label class="btn sub small" style="cursor:pointer">' + (s.hasPhoto ? '写真を変更する' : '写真を選ぶ・撮る') +
+    '<input type="file" id="photoIn" accept="image/*" style="display:none"></label></div></div>' +
 
     '<div class="card"><h2>最寄駅</h2><div class="muted">勤務地（' + esc(set.workStation) + '駅）までの交通費の計算に使います。</div>' +
     '<label class="f">駅名<span class="req">必須</span></label>' +
@@ -353,15 +371,17 @@ function renderProfile() {
     '<div id="picked" class="muted" style="margin-top:8px">' + (s['最寄駅'] ? '登録中：' + v('最寄駅') + '駅（' + v('最寄駅の都道府県') + '）' + v('最寄駅の路線') : '') + '</div>' +
     '<div id="fareBox"></div></div>' +
 
-    '<div class="card"><h2>給与の振込先</h2><div class="muted">あとから入力・変更もできます。</div>' +
+    (state.me.hasPassed || s['口座番号'] ? '<div class="card" id="bankCard"><h2>給与の振込先' + (state.me.needBank ? '<span class="req" style="font-size:13px;margin-left:6px">必須</span>' : '') + '</h2><div class="muted">合格した案件の給与の振込先です。</div>' +
     '<label class="f">銀行名</label><input type="text" id="bank" value="' + v('銀行名') + '" placeholder="例：三井住友銀行">' +
     '<label class="f">支店名</label><input type="text" id="branch" value="' + v('支店名') + '" placeholder="例：渋谷支店">' +
     '<label class="f">口座種別</label><select id="atype"><option value="">選択してください</option>' +
     ['普通', '当座', '貯蓄'].map((x) => '<option' + (s['口座種別'] === x ? ' selected' : '') + '>' + x + '</option>').join('') + '</select>' +
     '<label class="f">口座番号</label><input type="tel" id="ano" value="' + v('口座番号') + '" placeholder="7桁" maxlength="8">' +
-    '<label class="f">口座名義（カナ）</label><input type="text" id="aname" value="' + v('口座名義（カナ）') + '" placeholder="例：ヤマダ ハナコ"></div>';
+    '<label class="f">口座名義（カナ）</label><input type="text" id="aname" value="' + v('口座名義（カナ）') + '" placeholder="例：ヤマダ ハナコ"></div>' : '');
 
   renderFare(s['最寄駅'] ? { manual: true, oneway: s['片道運賃'], teiki1: s['定期代（1か月）'], source: s['運賃の取得方法'] } : null);
+  state.photo = null;
+  $('photoIn').onchange = pickPhoto;
   $('stbtn').onclick = searchStation;
   $('stq').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); searchStation(); } };
   setBar('<button class="btn" id="save">' + (first ? '登録する' : '保存する') + '</button>');
@@ -417,6 +437,25 @@ async function pickStation(s) {
   renderFare({ manual: true });
 }
 
+/** 写真を長辺720pxのJPEGに縮小してプレビュー */
+function pickPhoto(e) {
+  const file = e.target.files && e.target.files[0];
+  if (!file) return;
+  const img = new Image();
+  const url = URL.createObjectURL(file);
+  img.onload = () => {
+    const max = 720, r = Math.min(1, max / Math.max(img.width, img.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(img.width * r); c.height = Math.round(img.height * r);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    state.photo = c.toDataURL('image/jpeg', 0.85);
+    URL.revokeObjectURL(url);
+    $('pv').innerHTML = '<img src="' + state.photo + '">';
+  };
+  img.onerror = () => toast('この写真は読み込めませんでした。別の写真を選んでください', true);
+  img.src = url;
+}
+
 async function saveProfile() {
   const val = (id) => ($(id) ? $(id).value.trim() : '');
   if ($('stq').value.trim() && $('stq').value.trim().replace(/駅$/, '') !== val('station')) {
@@ -426,16 +465,22 @@ async function saveProfile() {
     name: val('name'), kana: val('kana'), tel: val('tel').replace(/[^\d]/g, ''), email: val('email'),
     station: val('station'), prefecture: val('pref'), lines: val('lines'),
     fareOneway: val('fare1'), teiki1: val('teiki'),
-    bank: val('bank'), branch: val('branch'), accountType: val('atype'), accountNo: val('ano').replace(/[^\d]/g, ''), accountName: val('aname'),
   };
+  if ($('bankCard')) {
+    Object.assign(p, { bank: val('bank'), branch: val('branch'), accountType: val('atype'), accountNo: val('ano').replace(/[^\d]/g, ''), accountName: val('aname') });
+  }
+  if (state.photo) p.photo = state.photo;
   if (!p.name || !p.kana || !p.tel || !p.station) { toast('必須の項目を入力してください', true); return; }
+  if (!p.photo && !(state.me.staff && state.me.staff.hasPhoto)) { toast('顔写真を登録してください', true); return; }
+  if (state.me.needBank && (!p.bank || !p.branch || !p.accountNo || !p.accountName)) { toast('給与の振込先を入力してください', true); return; }
   if ($('fareBox').dataset.auto !== '1' && !p.fareOneway) { toast('片道運賃を入力してください', true); return; }
   const btn = $('save');
   busy(btn, true, '保存中…');
   try {
     const wasFirst = !state.me.staff;
     const r = await api('saveProfile', p);
-    state.me.staff = r.staff;
+    delete r.ok;
+    state.me = r;
     $('hello').textContent = r.staff['氏名'] + 'さん';
     toast(wasFirst ? '登録しました' : '保存しました');
     if (wasFirst) go('jobs'); else renderProfile();
