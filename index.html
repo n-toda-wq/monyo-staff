@@ -297,6 +297,16 @@ async function renderJobs() {
   bindBanner();
 }
 
+function payCard() {
+  if (!state.pay || !state.pay.length) return '';
+  return '<div class="card"><h2>給与</h2><div class="list">' + state.pay.map((p) =>
+    '<div class="item" style="align-items:flex-start"><div><div class="when">' + esc(p.label) + '</div>' +
+    '<div class="time">出勤 ' + p.days + '日・実働 ' + p.hours + '時間<br>給与 ' + yen(p.wagePay) + '＋交通費 ' + yen(p.fare) + '</div></div>' +
+    '<div style="text-align:right"><div style="font-weight:800;font-size:17px">' + yen(p.amount) + '</div>' +
+    (p.paid ? '<span class="chip fixed" style="white-space:nowrap">支払済み' + (p.payDate ? ' ' + Number(p.payDate.slice(5, 7)) + '/' + Number(p.payDate.slice(8, 10)) : '') + '</span>' : '<span class="chip wish">お支払い準備中</span>') +
+    '</div></div>').join('') + '</div><div class="muted" style="margin-top:8px">金額は勤怠の記録から計算しています。気になる点は担当者に連絡してください。</div></div>';
+}
+
 function bankBanner() {
   return state.me.needBank ? '<div class="note" id="bankBanner" style="cursor:pointer">合格おめでとうございます。<b>給与の振込先</b>がまだ登録されていません。ここを押して登録してください。</div>' : '';
 }
@@ -316,7 +326,7 @@ function bindCancel(after) {
 // ====== 自分のシフト ======
 async function renderMine() {
   $('main').innerHTML = '<div class="loading">読み込み中…</div>';
-  try { state.shifts = (await api('getShifts')).shifts; } catch (e) { toast(e.message, true); return; }
+  try { const r = await api('getShifts'); state.shifts = r.shifts; state.pay = r.pay || []; } catch (e) { toast(e.message, true); return; }
   const today = ymd(new Date());
   const up = state.shifts.filter((s) => s.date >= today);
   const past = state.shifts.filter((s) => s.date < today);
@@ -335,7 +345,8 @@ async function renderMine() {
     (fixedTotal ? '<div class="muted" style="margin-bottom:6px">確定分の見込み支給額 合計 <b>' + yen(fixedTotal) + '</b></div>' : '') +
     (up.length ? '<div class="list">' + up.map(item).join('') + '</div>' : '<div class="muted">まだありません。「募集案件」から応募してください。</div>') +
     '</div>' +
-    (past.length ? '<div class="card"><h2>過去7日</h2><div class="list">' + past.map(item).join('') + '</div></div>' : '');
+    (past.length ? '<div class="card"><h2>過去7日</h2><div class="list">' + past.map(item).join('') + '</div></div>' : '') +
+    payCard();
   bindCancel(renderMine);
   bindBanner();
   setBar('<button class="btn" id="toJobs">募集中の案件を見る</button>');
